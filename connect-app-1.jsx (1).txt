@@ -1,0 +1,635 @@
+import { useState, useEffect, useRef } from "react";
+
+// ===================== DATABASE SIMULATION =====================
+const DB = {
+  users: [
+    { id: 1, username: "aissatou_diallo", name: "Aissatou Diallo", country: "Sénégal", avatar: "🇸🇳", followers: 124500, balance: 45000, verified: true, totalViews: 2800000 },
+    { id: 2, username: "kofi_mensah", name: "Kofi Mensah", country: "Ghana", avatar: "🇬🇭", followers: 89200, balance: 32000, verified: true, totalViews: 1900000 },
+    { id: 3, username: "amina_cairo", name: "Amina Hassan", country: "Égypte", avatar: "🇪🇬", followers: 210000, balance: 78000, verified: true, totalViews: 5100000 },
+    { id: 4, username: "tunde_lagos", name: "Tunde Bakare", country: "Nigeria", avatar: "🇳🇬", followers: 345000, balance: 120000, verified: true, totalViews: 8200000 },
+    { id: 5, username: "fatou_abidjan", name: "Fatou Koné", country: "Côte d'Ivoire", avatar: "🇨🇮", followers: 67000, balance: 21000, verified: false, totalViews: 980000 },
+  ],
+  videos: [
+    { id: 1, userId: 4, title: "Dance Challenge 🔥", views: 2400000, likes: 180000, comments: 4200, shares: 12000, duration: "0:32", boosted: true, revenue: 240000, category: "Dance", isLive: false, streamViewers: 0 },
+    { id: 2, userId: 1, title: "Cuisine Sénégalaise 🍲", views: 890000, likes: 67000, comments: 1800, shares: 3400, duration: "1:12", boosted: false, revenue: 89000, category: "Food", isLive: false, streamViewers: 0 },
+    { id: 3, userId: 3, title: "Mode Africaine 👗", views: 1560000, likes: 123000, comments: 2900, shares: 8700, duration: "0:45", boosted: true, revenue: 156000, category: "Fashion", isLive: true, streamViewers: 4200 },
+    { id: 4, userId: 2, title: "Musique Highlife 🎵", views: 445000, likes: 34000, comments: 890, shares: 2100, duration: "2:10", boosted: false, revenue: 44500, category: "Music", isLive: false, streamViewers: 0 },
+    { id: 5, userId: 5, title: "Tutoriel Coiffure 💇‍♀️", views: 320000, likes: 28000, comments: 670, shares: 1500, duration: "3:20", boosted: false, revenue: 32000, category: "Beauty", isLive: false, streamViewers: 0 },
+    { id: 6, userId: 1, title: "Voyage en Casamance 🌿", views: 156000, likes: 12000, comments: 340, shares: 890, duration: "1:55", boosted: false, revenue: 15600, category: "Travel", isLive: false, streamViewers: 0 },
+  ],
+  transactions: [
+    { id: 1, type: "boost", userId: 4, amount: 25000, method: "MTN MoMo", status: "success", date: "2025-06-10", videoId: 1 },
+    { id: 2, type: "creator_pay", userId: 1, amount: 500, views: 1000, status: "success", date: "2025-06-11" },
+    { id: 3, type: "boost", userId: 3, amount: 50000, method: "Wave", status: "success", date: "2025-06-12", videoId: 3 },
+    { id: 4, type: "stream_revenue", userId: 3, amount: 84000, viewers: 4200, status: "success", date: "2025-06-13" },
+    { id: 5, type: "ad_revenue", platform: "Connect", amount: 320000, status: "success", date: "2025-06-13" },
+  ],
+  africanCountries: [
+    "Algérie","Angola","Bénin","Botswana","Burkina Faso","Burundi","Cameroun","Cap-Vert","Centrafrique","Comores",
+    "Congo","Côte d'Ivoire","Djibouti","Égypte","Érythrée","Éthiopie","Gabon","Gambie","Ghana","Guinée",
+    "Guinée-Bissau","Guinée équatoriale","Kenya","Lesotho","Liberia","Libye","Madagascar","Malawi","Mali",
+    "Maroc","Maurice","Mauritanie","Mozambique","Namibie","Niger","Nigeria","Ouganda","RD Congo","Rwanda",
+    "São Tomé-et-Príncipe","Sénégal","Sierra Leone","Somalie","Soudan","Soudan du Sud","Tanzanie","Tchad",
+    "Togo","Tunisie","Zambie","Zimbabwe","Swaziland","Seychelles"
+  ],
+  boostPlans: [
+    { id: "starter", name: "Starter", price: 5000, duration: "3 jours", reach: "10K-50K", color: "#22c55e" },
+    { id: "pro", name: "Pro", price: 15000, duration: "7 jours", reach: "50K-200K", color: "#3b82f6" },
+    { id: "viral", name: "Viral", price: 35000, duration: "14 jours", reach: "200K-1M", color: "#f59e0b" },
+    { id: "legend", name: "Legend", price: 75000, duration: "30 jours", reach: "1M-5M", color: "#ef4444" },
+  ],
+  adRevenue: { daily: 320000, monthly: 9600000, perView: 0.15, streamCut: 0.30 },
+};
+
+// ===================== HELPERS =====================
+const fmt = (n) => n >= 1000000 ? (n/1000000).toFixed(1)+"M" : n >= 1000 ? (n/1000).toFixed(0)+"K" : n;
+const fmtF = (n) => n.toLocaleString("fr-FR") + " FCFA";
+const getUser = (id) => DB.users.find(u => u.id === id);
+
+// ===================== MAIN APP =====================
+export default function ConnectApp() {
+  const [tab, setTab] = useState("feed");
+  const [modal, setModal] = useState(null);
+  const [selectedVideo, setSelectedVideo] = useState(null);
+  const [selectedBoostPlan, setSelectedBoostPlan] = useState(null);
+  const [payMethod, setPayMethod] = useState(null);
+  const [payStep, setPayStep] = useState(1);
+  const [phone, setPhone] = useState("");
+  const [cardNum, setCardNum] = useState("");
+  const [liveViewers, setLiveViewers] = useState(4200);
+  const [streamRevenue, setStreamRevenue] = useState(0);
+  const [notifications, setNotifications] = useState([]);
+  const [searchQ, setSearchQ] = useState("");
+  const [filterCat, setFilterCat] = useState("Tous");
+  const [transactions, setTransactions] = useState(DB.transactions);
+  const [users, setUsers] = useState(DB.users);
+  const [videos, setVideos] = useState(DB.videos);
+  const [adBanner, setAdBanner] = useState(true);
+  const [currentUser] = useState(DB.users[0]);
+  const [loginMode, setLoginMode] = useState(false);
+  const [registerCountry, setRegisterCountry] = useState("Sénégal");
+
+  // Simulate live stream viewers & revenue
+  useEffect(() => {
+    if (tab === "live") {
+      const iv = setInterval(() => {
+        setLiveViewers(v => Math.max(3000, v + Math.floor(Math.random()*200 - 100)));
+        setStreamRevenue(r => r + Math.floor(Math.random()*500));
+      }, 2000);
+      return () => clearInterval(iv);
+    }
+  }, [tab]);
+
+  // Simulate notifications
+  useEffect(() => {
+    const msgs = [
+      "🔥 Votre vidéo dépasse 100K vues !",
+      "💰 Paiement créateur de 100 FCFA reçu",
+      "📢 Nouveau boost approuvé via Wave",
+      "🎉 Tunde Bakare vous suit maintenant",
+    ];
+    const iv = setInterval(() => {
+      if (Math.random() > 0.6) {
+        const msg = msgs[Math.floor(Math.random()*msgs.length)];
+        setNotifications(n => [{ id: Date.now(), msg }, ...n.slice(0,4)]);
+      }
+    }, 6000);
+    return () => clearInterval(iv);
+  }, []);
+
+  const categories = ["Tous","Dance","Food","Fashion","Music","Beauty","Travel","Sport","Comedy"];
+  const filteredVideos = videos.filter(v =>
+    (filterCat === "Tous" || v.category === filterCat) &&
+    (searchQ === "" || getUser(v.userId)?.name.toLowerCase().includes(searchQ.toLowerCase()) || v.title.toLowerCase().includes(searchQ.toLowerCase()))
+  );
+
+  const addNotif = (msg) => setNotifications(n => [{ id: Date.now(), msg }, ...n.slice(0,4)]);
+
+  const handleBoostPay = () => {
+    if (payStep < 3) { setPayStep(p => p+1); return; }
+    const tx = { id: Date.now(), type: "boost", userId: currentUser.id, amount: selectedBoostPlan.price, method: payMethod, status: "success", date: new Date().toISOString().slice(0,10), videoId: selectedVideo?.id };
+    setTransactions(t => [tx, ...t]);
+    if (selectedVideo) {
+      setVideos(vs => vs.map(v => v.id === selectedVideo.id ? {...v, boosted: true, views: v.views + 50000} : v));
+    }
+    addNotif(`✅ Boost activé via ${payMethod} ! +50K vues à venir`);
+    setModal(null); setPayStep(1); setPayMethod(null);
+  };
+
+  const styles = {
+    app: { fontFamily: "'Inter','Segoe UI',sans-serif", background: "#0a0a0f", color: "#fff", minHeight: "100vh", maxWidth: 420, margin: "0 auto", position: "relative", overflow: "hidden" },
+    header: { background: "linear-gradient(135deg,#1a0533 0%,#0d1b2a 100%)", padding: "14px 16px 10px", display:"flex", alignItems:"center", justifyContent:"space-between", borderBottom:"1px solid #ffffff15", position:"sticky", top:0, zIndex:50 },
+    logo: { fontSize:22, fontWeight:800, background:"linear-gradient(90deg,#f97316,#ec4899,#8b5cf6)", WebkitBackgroundClip:"text", WebkitTextFillColor:"transparent" },
+    nav: { position:"fixed", bottom:0, left:"50%", transform:"translateX(-50%)", width:"100%", maxWidth:420, background:"#0d0d18", borderTop:"1px solid #ffffff15", display:"flex", justifyContent:"space-around", padding:"10px 0 16px", zIndex:50 },
+    navBtn: (active) => ({ background:"none", border:"none", color: active?"#f97316":"#666", fontSize:10, display:"flex", flexDirection:"column", alignItems:"center", gap:3, cursor:"pointer", padding:"4px 10px", transition:"all 0.2s" }),
+    card: { background:"#111120", borderRadius:16, padding:14, marginBottom:12, border:"1px solid #ffffff10" },
+    pill: (color) => ({ background:color+"20", color, border:`1px solid ${color}40`, borderRadius:20, padding:"3px 10px", fontSize:11, fontWeight:600 }),
+    btn: (color="#f97316", ghost=false) => ({ background: ghost?"transparent":color, color: ghost?color:"#fff", border:`2px solid ${color}`, borderRadius:12, padding:"12px 20px", fontSize:14, fontWeight:700, cursor:"pointer", width:"100%", marginTop:8, transition:"all 0.2s" }),
+    input: { background:"#1a1a2e", border:"1px solid #333", borderRadius:10, padding:"12px 14px", color:"#fff", fontSize:14, width:"100%", boxSizing:"border-box", marginTop:6 },
+    overlay: { position:"fixed", inset:0, background:"#000000cc", zIndex:100, display:"flex", alignItems:"flex-end", justifyContent:"center" },
+    sheet: { background:"#111120", borderRadius:"20px 20px 0 0", width:"100%", maxWidth:420, maxHeight:"88vh", overflowY:"auto", padding:"20px 16px 32px" },
+    tag: { background:"#f9731615", color:"#f97316", borderRadius:8, padding:"2px 8px", fontSize:10, fontWeight:700 },
+    liveTag: { background:"#ef444420", color:"#ef4444", borderRadius:8, padding:"2px 8px", fontSize:10, fontWeight:700, animation:"pulse 1.5s infinite" },
+  };
+
+  // ===================== FEED =====================
+  const FeedTab = () => (
+    <div style={{paddingBottom:80}}>
+      {adBanner && (
+        <div style={{...styles.card, background:"linear-gradient(135deg,#1e0a3c,#0a1e3c)", border:"1px solid #f9731630", display:"flex", justifyContent:"space-between", alignItems:"center"}}>
+          <div>
+            <div style={{fontSize:11, color:"#f97316", fontWeight:600}}>📢 PUBLICITÉ</div>
+            <div style={{fontSize:13, fontWeight:700, marginTop:2}}>Boostez votre compte !</div>
+            <div style={{fontSize:11, color:"#aaa", marginTop:2}}>Atteignez des millions en Afrique</div>
+          </div>
+          <div style={{display:"flex", gap:8, alignItems:"center"}}>
+            <button onClick={()=>setModal("boost")} style={{...styles.btn("#f97316"), width:"auto", marginTop:0, padding:"8px 14px", fontSize:12}}>Booster</button>
+            <button onClick={()=>setAdBanner(false)} style={{background:"none", border:"none", color:"#666", cursor:"pointer", fontSize:18}}>×</button>
+          </div>
+        </div>
+      )}
+      <div style={{display:"flex", gap:8, overflowX:"auto", paddingBottom:8, marginBottom:12}}>
+        {categories.map(c => (
+          <button key={c} onClick={()=>setFilterCat(c)} style={{...styles.pill(filterCat===c?"#f97316":"#555"), flexShrink:0, cursor:"pointer", border:filterCat===c?"1px solid #f97316":"1px solid #444"}}>
+            {c}
+          </button>
+        ))}
+      </div>
+      {filteredVideos.map(v => {
+        const user = getUser(v.userId);
+        return (
+          <div key={v.id} style={{...styles.card, cursor:"pointer"}} onClick={()=>{setSelectedVideo(v); setModal("video");}}>
+            <div style={{background:"linear-gradient(135deg,#1a0533,#0d1b2a,#1a0a00)", borderRadius:12, height:220, display:"flex", alignItems:"center", justifyContent:"center", position:"relative", marginBottom:10}}>
+              <div style={{fontSize:56}}>{["🎵","💃","🍲","👗","💇","🌿","⚽","😂"][v.id%8]}</div>
+              <div style={{position:"absolute", top:8, right:8, display:"flex", gap:6}}>
+                {v.boosted && <span style={styles.tag}>🚀 BOOSTED</span>}
+                {v.isLive && <span style={styles.liveTag}>🔴 LIVE</span>}
+              </div>
+              <div style={{position:"absolute", bottom:8, right:8, background:"#00000099", borderRadius:6, padding:"2px 8px", fontSize:11}}>▶ {v.duration}</div>
+              {v.isLive && <div style={{position:"absolute", bottom:8, left:8, background:"#ef444430", border:"1px solid #ef4444", borderRadius:6, padding:"2px 8px", fontSize:11, color:"#ef4444"}}>👁 {fmt(v.streamViewers)}</div>}
+            </div>
+            <div style={{display:"flex", alignItems:"center", gap:10}}>
+              <div style={{width:38, height:38, borderRadius:"50%", background:"linear-gradient(135deg,#f97316,#ec4899)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:18, flexShrink:0}}>{user?.avatar}</div>
+              <div style={{flex:1}}>
+                <div style={{fontWeight:700, fontSize:14}}>{v.title}</div>
+                <div style={{fontSize:12, color:"#aaa"}}>{user?.name} • {user?.country} {user?.verified?"✅":""}</div>
+              </div>
+            </div>
+            <div style={{display:"flex", gap:16, marginTop:10, fontSize:12, color:"#aaa"}}>
+              <span>❤️ {fmt(v.likes)}</span>
+              <span>💬 {fmt(v.comments)}</span>
+              <span>↗️ {fmt(v.shares)}</span>
+              <span style={{marginLeft:"auto", color:"#22c55e"}}>👁 {fmt(v.views)}</span>
+            </div>
+            <div style={{marginTop:8, padding:"8px 10px", background:"#0d2b1a", borderRadius:8, display:"flex", justifyContent:"space-between", alignItems:"center"}}>
+              <span style={{fontSize:11, color:"#22c55e"}}>💰 Revenus créateur: {fmtF(v.revenue)}</span>
+              <span style={{...styles.pill("#22c55e"), fontSize:10}}>{Math.floor(v.views/1000)} × 100F</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  // ===================== LIVE STREAMING =====================
+  const LiveTab = () => (
+    <div style={{paddingBottom:80}}>
+      <div style={{...styles.card, background:"linear-gradient(135deg,#1a0010,#1a000a)", border:"1px solid #ef444430"}}>
+        <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10}}>
+          <div>
+            <div style={{fontWeight:800, fontSize:18}}>🔴 LIVE EN COURS</div>
+            <div style={{fontSize:12, color:"#aaa", marginTop:2}}>Amina Hassan — Mode Africaine</div>
+          </div>
+          <span style={styles.liveTag}>LIVE</span>
+        </div>
+        <div style={{background:"linear-gradient(135deg,#2a0020,#0a1030)", borderRadius:12, height:200, display:"flex", alignItems:"center", justifyContent:"center", position:"relative"}}>
+          <div style={{fontSize:56}}>👗</div>
+          <div style={{position:"absolute", inset:0, borderRadius:12, border:"2px solid #ef444440"}}></div>
+          <div style={{position:"absolute", top:8, left:8, display:"flex", gap:8}}>
+            <span style={styles.liveTag}>🔴 EN DIRECT</span>
+            <span style={{...styles.pill("#f59e0b"), fontSize:10}}>👁 {fmt(liveViewers)}</span>
+          </div>
+        </div>
+        <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, marginTop:12}}>
+          <div style={{background:"#0d2b1a", borderRadius:10, padding:12, textAlign:"center"}}>
+            <div style={{fontSize:20, fontWeight:800, color:"#22c55e"}}>{fmt(liveViewers)}</div>
+            <div style={{fontSize:11, color:"#aaa"}}>Spectateurs</div>
+          </div>
+          <div style={{background:"#1a1a0a", borderRadius:10, padding:12, textAlign:"center"}}>
+            <div style={{fontSize:20, fontWeight:800, color:"#f59e0b"}}>{fmtF(streamRevenue)}</div>
+            <div style={{fontSize:11, color:"#aaa"}}>Revenus live</div>
+          </div>
+        </div>
+        <div style={{marginTop:10, padding:"10px 12px", background:"#111120", borderRadius:10}}>
+          <div style={{fontSize:12, color:"#aaa", marginBottom:6}}>💡 Répartition des revenus streaming</div>
+          <div style={{display:"flex", justifyContent:"space-between", fontSize:13}}>
+            <span style={{color:"#22c55e"}}>Créateur (70%)</span>
+            <span style={{color:"#22c55e", fontWeight:700}}>{fmtF(Math.floor(streamRevenue * 0.7))}</span>
+          </div>
+          <div style={{display:"flex", justifyContent:"space-between", fontSize:13, marginTop:4}}>
+            <span style={{color:"#f97316"}}>Connect Platform (30%)</span>
+            <span style={{color:"#f97316", fontWeight:700}}>{fmtF(Math.floor(streamRevenue * 0.3))}</span>
+          </div>
+        </div>
+        <button style={styles.btn("#ef4444")} onClick={()=>addNotif("🔴 Vous rejoignez le live d'Amina Hassan !")}>
+          Rejoindre le Live
+        </button>
+      </div>
+
+      <div style={{...styles.card}}>
+        <div style={{fontWeight:700, fontSize:15, marginBottom:12}}>📺 Revenus Publicité & Streaming Platform</div>
+        <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:8}}>
+          {[
+            {label:"Revenus pub/jour", value:fmtF(DB.adRevenue.daily), color:"#f97316"},
+            {label:"Revenus pub/mois", value:fmtF(DB.adRevenue.monthly), color:"#f97316"},
+            {label:"Par vue (pub)", value:DB.adRevenue.perView+" FCFA", color:"#8b5cf6"},
+            {label:"Coupe streaming", value:(DB.adRevenue.streamCut*100)+"%", color:"#ec4899"},
+          ].map((s,i) => (
+            <div key={i} style={{background:"#0d0d18", borderRadius:10, padding:12, textAlign:"center"}}>
+              <div style={{fontSize:16, fontWeight:800, color:s.color}}>{s.value}</div>
+              <div style={{fontSize:10, color:"#aaa", marginTop:2}}>{s.label}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div style={styles.card}>
+        <div style={{fontWeight:700, fontSize:15, marginBottom:10}}>🎙️ Démarrer un Live</div>
+        <div style={{fontSize:13, color:"#aaa", marginBottom:12}}>Monétisez votre contenu en direct. Connect prend 30%, vous gardez 70%.</div>
+        <button style={styles.btn("#ec4899")} onClick={()=>addNotif("🎙️ Démarrage du live... Bonne diffusion !")}>
+          🔴 Lancer mon Live
+        </button>
+      </div>
+    </div>
+  );
+
+  // ===================== PAYMENT/BOOST =====================
+  const BoostModal = () => (
+    <div style={styles.overlay} onClick={()=>setModal(null)}>
+      <div style={styles.sheet} onClick={e=>e.stopPropagation()}>
+        <div style={{fontWeight:800, fontSize:18, marginBottom:4}}>🚀 Booster ma vidéo / compte</div>
+        <div style={{fontSize:12, color:"#aaa", marginBottom:16}}>Atteignez des millions de personnes en Afrique</div>
+        {!selectedBoostPlan ? (
+          <>
+            <div style={{fontWeight:700, fontSize:14, marginBottom:10}}>Choisir un plan</div>
+            {DB.boostPlans.map(p => (
+              <div key={p.id} onClick={()=>setSelectedBoostPlan(p)} style={{...styles.card, cursor:"pointer", border:`1px solid ${p.color}50`, marginBottom:8}}>
+                <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}>
+                  <div>
+                    <div style={{fontWeight:700, color:p.color}}>{p.name}</div>
+                    <div style={{fontSize:12, color:"#aaa", marginTop:2}}>📅 {p.duration} • 📈 {p.reach} vues</div>
+                  </div>
+                  <div style={{fontWeight:800, color:p.color, fontSize:16}}>{fmtF(p.price)}</div>
+                </div>
+              </div>
+            ))}
+            <div style={{...styles.card, background:"#0d1b2a", border:"1px solid #3b82f630"}}>
+              <div style={{fontWeight:700, fontSize:13, color:"#3b82f6", marginBottom:6}}>📊 Paiement Créateur</div>
+              <div style={{fontSize:12, color:"#ddd"}}>Chaque créateur reçoit <strong style={{color:"#22c55e"}}>100 FCFA</strong> pour chaque <strong style={{color:"#22c55e"}}>1 000 vues</strong>.</div>
+              <div style={{fontSize:11, color:"#aaa", marginTop:6}}>Connect Platform retient 15% du revenu publicitaire pour maintenir l'infrastructure.</div>
+            </div>
+          </>
+        ) : !payMethod ? (
+          <>
+            <div style={{display:"flex", alignItems:"center", gap:8, marginBottom:16}}>
+              <button onClick={()=>setSelectedBoostPlan(null)} style={{background:"none",border:"none",color:"#f97316",fontSize:14,cursor:"pointer"}}>← Retour</button>
+              <div style={{fontWeight:700}}>Plan {selectedBoostPlan.name} — {fmtF(selectedBoostPlan.price)}</div>
+            </div>
+            <div style={{fontWeight:700, fontSize:14, marginBottom:10}}>Choisir le mode de paiement</div>
+            {[
+              {id:"wave", label:"Wave", icon:"🌊", desc:"Disponible: Sénégal, Côte d'Ivoire, Mali...", color:"#22c55e"},
+              {id:"mtn", label:"MTN Mobile Money", icon:"💛", desc:"Disponible: Ghana, Nigeria, Cameroun, Rwanda...", color:"#f59e0b"},
+              {id:"orange", label:"Orange Money", icon:"🟠", desc:"Disponible: Côte d'Ivoire, Sénégal, Mali...", color:"#f97316"},
+              {id:"visa", label:"Carte Visa / MasterCard", icon:"💳", desc:"Tous les pays • Paiement sécurisé SSL", color:"#3b82f6"},
+            ].map(m => (
+              <div key={m.id} onClick={()=>{setPayMethod(m.label);setPayStep(1);}} style={{...styles.card, cursor:"pointer", border:`1px solid ${m.color}40`, marginBottom:8, display:"flex", alignItems:"center", gap:12}}>
+                <div style={{fontSize:28}}>{m.icon}</div>
+                <div style={{flex:1}}>
+                  <div style={{fontWeight:700, color:m.color}}>{m.label}</div>
+                  <div style={{fontSize:11, color:"#aaa"}}>{m.desc}</div>
+                </div>
+                <span style={{color:"#666", fontSize:18}}>›</span>
+              </div>
+            ))}
+          </>
+        ) : (
+          <>
+            <div style={{display:"flex", alignItems:"center", gap:8, marginBottom:16}}>
+              <button onClick={()=>{setPayMethod(null);setPayStep(1);}} style={{background:"none",border:"none",color:"#f97316",fontSize:14,cursor:"pointer"}}>← Retour</button>
+              <div style={{fontWeight:700}}>{payMethod}</div>
+            </div>
+            <div style={{...styles.card, background:"#0d1b0d", border:"1px solid #22c55e30", marginBottom:12}}>
+              <div style={{display:"flex", justifyContent:"space-between", fontSize:13}}>
+                <span style={{color:"#aaa"}}>Plan</span><span>{selectedBoostPlan.name}</span>
+              </div>
+              <div style={{display:"flex", justifyContent:"space-between", fontSize:13, marginTop:6}}>
+                <span style={{color:"#aaa"}}>Durée</span><span>{selectedBoostPlan.duration}</span>
+              </div>
+              <div style={{display:"flex", justifyContent:"space-between", fontSize:15, marginTop:6, fontWeight:800}}>
+                <span style={{color:"#aaa"}}>Total</span><span style={{color:"#22c55e"}}>{fmtF(selectedBoostPlan.price)}</span>
+              </div>
+            </div>
+            {payMethod === "Carte Visa / MasterCard" ? (
+              <>
+                <div style={{fontSize:13, fontWeight:600, marginBottom:4}}>Numéro de carte</div>
+                <input style={styles.input} placeholder="1234 5678 9012 3456" value={cardNum} onChange={e=>setCardNum(e.target.value)} maxLength={19} />
+                <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, marginTop:8}}>
+                  <div><div style={{fontSize:13, fontWeight:600}}>Expiration</div><input style={styles.input} placeholder="MM/AA" /></div>
+                  <div><div style={{fontSize:13, fontWeight:600}}>CVV</div><input style={styles.input} placeholder="123" type="password" maxLength={3} /></div>
+                </div>
+                <div style={{fontSize:11, color:"#22c55e", marginTop:8}}>🔒 Paiement sécurisé SSL 256-bit • PCI DSS</div>
+              </>
+            ) : (
+              <>
+                <div style={{fontSize:13, fontWeight:600, marginBottom:4}}>Numéro de téléphone</div>
+                <select style={{...styles.input, marginBottom:8}}>
+                  {DB.africanCountries.slice(0,15).map(c => <option key={c}>{c}</option>)}
+                </select>
+                <input style={styles.input} placeholder="+221 77 000 00 00" value={phone} onChange={e=>setPhone(e.target.value)} type="tel" />
+                <div style={{fontSize:11, color:"#f59e0b", marginTop:8}}>📱 Un code de confirmation sera envoyé par SMS</div>
+              </>
+            )}
+            <div style={{...styles.card, background:"#111120", border:"1px solid #8b5cf620", marginTop:10}}>
+              <div style={{fontSize:12, color:"#aaa"}}>🔐 Sécurité</div>
+              <div style={{fontSize:11, color:"#ddd", marginTop:4}}>• Cryptage AES-256 • Authentification 2FA • Conformité PCI DSS • Pas de stockage de données bancaires</div>
+            </div>
+            <button style={styles.btn()} onClick={handleBoostPay}>
+              ✅ Confirmer le paiement — {fmtF(selectedBoostPlan.price)}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+
+  // ===================== ANALYTICS =====================
+  const AnalyticsTab = () => {
+    const totalViews = videos.reduce((a,v)=>a+v.views,0);
+    const totalRevenue = videos.reduce((a,v)=>a+v.revenue,0);
+    const platformRevenue = Math.floor(totalRevenue * 0.15) + DB.adRevenue.monthly;
+    return (
+      <div style={{paddingBottom:80}}>
+        <div style={styles.card}>
+          <div style={{fontWeight:800, fontSize:16, marginBottom:12}}>📊 Dashboard Créateur</div>
+          <div style={{fontWeight:600, fontSize:13, color:"#aaa", marginBottom:4}}>{currentUser.name} — {currentUser.country}</div>
+          <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:8}}>
+            {[
+              {label:"Mes vues totales", value:fmt(currentUser.totalViews), color:"#3b82f6"},
+              {label:"Abonnés", value:fmt(currentUser.followers), color:"#8b5cf6"},
+              {label:"Mon solde", value:fmtF(currentUser.balance), color:"#22c55e"},
+              {label:"Revenus ce mois", value:fmtF(currentUser.balance), color:"#f59e0b"},
+            ].map((s,i) => (
+              <div key={i} style={{background:"#0d0d18", borderRadius:10, padding:12}}>
+                <div style={{fontSize:18, fontWeight:800, color:s.color}}>{s.value}</div>
+                <div style={{fontSize:10, color:"#aaa", marginTop:2}}>{s.label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div style={styles.card}>
+          <div style={{fontWeight:700, fontSize:14, marginBottom:10}}>💰 Système de paiement créateur</div>
+          <div style={{background:"linear-gradient(135deg,#0d2b1a,#1a2b0d)", borderRadius:12, padding:14}}>
+            <div style={{fontSize:13, color:"#aaa", marginBottom:6}}>Formule de calcul :</div>
+            <div style={{fontSize:15, fontWeight:700, color:"#22c55e", textAlign:"center", padding:10, background:"#00000040", borderRadius:8}}>
+              Revenu = (Vues ÷ 1 000) × 100 FCFA
+            </div>
+            <div style={{fontSize:12, color:"#aaa", marginTop:8}}>
+              Ex: 50 000 vues = <strong style={{color:"#22c55e"}}>5 000 FCFA</strong> versés au créateur
+            </div>
+            <div style={{fontSize:11, color:"#f59e0b", marginTop:6}}>⚡ Paiement automatique via Wave, MTN MoMo ou virement</div>
+          </div>
+        </div>
+
+        <div style={styles.card}>
+          <div style={{fontWeight:700, fontSize:14, marginBottom:10}}>🏢 Revenus Platform Connect</div>
+          <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:8}}>
+            {[
+              {label:"Publicités/mois", value:fmtF(DB.adRevenue.monthly), color:"#f97316"},
+              {label:"Commission boosts", value:fmtF(200000), color:"#ec4899"},
+              {label:"Coupe streaming", value:fmtF(840000), color:"#8b5cf6"},
+              {label:"Total platform", value:fmtF(platformRevenue), color:"#22c55e"},
+            ].map((s,i) => (
+              <div key={i} style={{background:"#0d0d18", borderRadius:10, padding:12}}>
+                <div style={{fontSize:15, fontWeight:800, color:s.color}}>{s.value}</div>
+                <div style={{fontSize:10, color:"#aaa", marginTop:2}}>{s.label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div style={styles.card}>
+          <div style={{fontWeight:700, fontSize:14, marginBottom:10}}>📋 Historique des transactions</div>
+          {transactions.slice(0,5).map(tx => (
+            <div key={tx.id} style={{display:"flex", justifyContent:"space-between", alignItems:"center", padding:"10px 0", borderBottom:"1px solid #ffffff10"}}>
+              <div>
+                <div style={{fontSize:13, fontWeight:600}}>
+                  {tx.type==="boost"?"🚀 Boost":tx.type==="creator_pay"?"💰 Paiement créateur":tx.type==="stream_revenue"?"📺 Streaming":"📢 Publicité"}
+                </div>
+                <div style={{fontSize:11, color:"#aaa"}}>{tx.date} {tx.method?`• ${tx.method}`:""}</div>
+              </div>
+              <div style={{textAlign:"right"}}>
+                <div style={{fontWeight:700, color:"#22c55e", fontSize:14}}>{fmtF(tx.amount)}</div>
+                <span style={{...styles.pill("#22c55e"), fontSize:9}}>✓ {tx.status}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div style={styles.card}>
+          <div style={{fontWeight:700, fontSize:14, marginBottom:10}}>🌍 Top Créateurs Afrique</div>
+          {users.sort((a,b)=>b.totalViews-a.totalViews).map((u,i) => (
+            <div key={u.id} style={{display:"flex", alignItems:"center", gap:10, padding:"8px 0", borderBottom:"1px solid #ffffff10"}}>
+              <div style={{width:24, height:24, borderRadius:"50%", background:["#f59e0b","#9ca3af","#cd7c2f","#666","#555"][i]+"30", display:"flex", alignItems:"center", justifyContent:"center", fontSize:11, fontWeight:800, color:["#f59e0b","#9ca3af","#cd7c2f","#666","#555"][i]}}>#{i+1}</div>
+              <div style={{width:36, height:36, borderRadius:"50%", background:"linear-gradient(135deg,#f97316,#8b5cf6)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:18}}>{u.avatar}</div>
+              <div style={{flex:1}}>
+                <div style={{fontSize:13, fontWeight:700}}>{u.name} {u.verified?"✅":""}</div>
+                <div style={{fontSize:11, color:"#aaa"}}>{u.country} • {fmt(u.followers)} abonnés</div>
+              </div>
+              <div style={{textAlign:"right"}}>
+                <div style={{fontSize:12, fontWeight:700, color:"#22c55e"}}>{fmtF(u.balance)}</div>
+                <div style={{fontSize:10, color:"#aaa"}}>{fmt(u.totalViews)} vues</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  // ===================== SECURITY =====================
+  const SecurityTab = () => (
+    <div style={{paddingBottom:80}}>
+      <div style={styles.card}>
+        <div style={{fontWeight:800, fontSize:16, marginBottom:12, color:"#22c55e"}}>🔐 Sécurité Connect Platform</div>
+        {[
+          {icon:"🔒", title:"Cryptage AES-256", desc:"Toutes les données sensibles sont cryptées avec l'algorithme AES-256 bits militaire.", status:"Actif"},
+          {icon:"📱", title:"Authentification 2FA", desc:"Double authentification via SMS OTP pour chaque connexion et paiement.", status:"Actif"},
+          {icon:"💳", title:"PCI DSS Conformité", desc:"Conformité totale aux standards de sécurité des paiements bancaires internationaux.", status:"Actif"},
+          {icon:"🛡️", title:"Protection DDoS", desc:"Cloudflare WAF & DDoS protection pour garantir la disponibilité 24/7.", status:"Actif"},
+          {icon:"🔑", title:"JWT Token Auth", desc:"Authentification par tokens JWT avec expiration automatique et refresh sécurisé.", status:"Actif"},
+          {icon:"🕵️", title:"Détection fraude", desc:"IA de détection des fraudes en temps réel pour les paiements suspects.", status:"Actif"},
+          {icon:"📊", title:"Audit Trail", desc:"Journalisation complète de toutes les transactions et actions utilisateurs.", status:"Actif"},
+          {icon:"🌐", title:"HTTPS/SSL TLS 1.3", desc:"Toutes les communications sont chiffrées via SSL/TLS 1.3.", status:"Actif"},
+        ].map((s,i) => (
+          <div key={i} style={{display:"flex", alignItems:"flex-start", gap:12, padding:"10px 0", borderBottom:"1px solid #ffffff08"}}>
+            <div style={{fontSize:22}}>{s.icon}</div>
+            <div style={{flex:1}}>
+              <div style={{fontWeight:700, fontSize:13}}>{s.title}</div>
+              <div style={{fontSize:11, color:"#aaa", marginTop:2}}>{s.desc}</div>
+            </div>
+            <span style={{...styles.pill("#22c55e"), fontSize:9, flexShrink:0}}>✓ {s.status}</span>
+          </div>
+        ))}
+      </div>
+      <div style={styles.card}>
+        <div style={{fontWeight:700, fontSize:14, marginBottom:10}}>🗄️ Base de Données</div>
+        {[
+          {label:"Architecture", value:"PostgreSQL + Redis Cache"},
+          {label:"Stockage vidéos", value:"AWS S3 + CloudFront CDN"},
+          {label:"Réplication", value:"Multi-région Afrique (Lagos, Dakar, Nairobi)"},
+          {label:"Backup", value:"Quotidien automatique 30 jours"},
+          {label:"Utilisateurs", value:fmt(users.length*10000)+" enregistrés"},
+          {label:"Vidéos", value:fmt(videos.length*5000)+" uploadées"},
+          {label:"Uptime", value:"99.9% SLA garanti"},
+        ].map((s,i) => (
+          <div key={i} style={{display:"flex", justifyContent:"space-between", fontSize:12, padding:"6px 0", borderBottom:"1px solid #ffffff08"}}>
+            <span style={{color:"#aaa"}}>{s.label}</span>
+            <span style={{fontWeight:600}}>{s.value}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  // ===================== PROFILE =====================
+  const ProfileTab = () => (
+    <div style={{paddingBottom:80}}>
+      <div style={{...styles.card, textAlign:"center", background:"linear-gradient(135deg,#1a0533,#0d1b2a)"}}>
+        <div style={{width:80, height:80, borderRadius:"50%", background:"linear-gradient(135deg,#f97316,#ec4899)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:38, margin:"0 auto 10px"}}>{currentUser.avatar}</div>
+        <div style={{fontWeight:800, fontSize:18}}>{currentUser.name} ✅</div>
+        <div style={{fontSize:12, color:"#aaa", marginTop:4}}>@{currentUser.username} • {currentUser.country}</div>
+        <div style={{display:"flex", justifyContent:"center", gap:20, marginTop:14}}>
+          <div style={{textAlign:"center"}}><div style={{fontWeight:800}}>{fmt(currentUser.followers)}</div><div style={{fontSize:10, color:"#aaa"}}>Abonnés</div></div>
+          <div style={{textAlign:"center"}}><div style={{fontWeight:800}}>{fmt(currentUser.totalViews)}</div><div style={{fontSize:10, color:"#aaa"}}>Vues</div></div>
+          <div style={{textAlign:"center"}}><div style={{fontWeight:800, color:"#22c55e"}}>{fmtF(currentUser.balance)}</div><div style={{fontSize:10, color:"#aaa"}}>Solde</div></div>
+        </div>
+      </div>
+      <div style={styles.card}>
+        <div style={{fontWeight:700, fontSize:14, marginBottom:10}}>💸 Retirer mes gains</div>
+        <div style={{fontSize:13, color:"#aaa", marginBottom:12}}>Solde disponible: <strong style={{color:"#22c55e"}}>{fmtF(currentUser.balance)}</strong></div>
+        {["Wave","MTN Mobile Money","Orange Money","Virement bancaire"].map(m => (
+          <button key={m} style={{...styles.btn("#3b82f6", true), marginTop:6}} onClick={()=>addNotif(`💰 Retrait vers ${m} initié !`)}>
+            Retirer vers {m}
+          </button>
+        ))}
+      </div>
+      <div style={styles.card}>
+        <div style={{fontWeight:700, fontSize:14, marginBottom:10}}>🌍 Pays africains supportés</div>
+        <div style={{display:"flex", flexWrap:"wrap", gap:4}}>
+          {DB.africanCountries.map(c => <span key={c} style={{...styles.pill("#8b5cf6"), fontSize:9}}>{c}</span>)}
+        </div>
+      </div>
+    </div>
+  );
+
+  // ===================== VIDEO DETAIL MODAL =====================
+  const VideoModal = () => {
+    const v = selectedVideo;
+    const user = v ? getUser(v.userId) : null;
+    if (!v || !user) return null;
+    return (
+      <div style={styles.overlay} onClick={()=>setModal(null)}>
+        <div style={styles.sheet} onClick={e=>e.stopPropagation()}>
+          <div style={{background:"linear-gradient(135deg,#1a0533,#0d1b2a)", borderRadius:16, height:220, display:"flex", alignItems:"center", justifyContent:"center", marginBottom:12, position:"relative"}}>
+            <div style={{fontSize:64}}>{["🎵","💃","🍲","👗","💇","🌿","⚽","😂"][v.id%8]}</div>
+            {v.isLive && <div style={{position:"absolute", top:8, left:8, ...styles.liveTag}}>🔴 LIVE</div>}
+          </div>
+          <div style={{fontWeight:800, fontSize:16, marginBottom:4}}>{v.title}</div>
+          <div style={{fontSize:12, color:"#aaa", marginBottom:12}}>{user.name} • {user.country} • {user.verified?"✅ Vérifié":""}</div>
+          <div style={{display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:8, marginBottom:12}}>
+            <div style={{background:"#0d0d18", borderRadius:10, padding:10, textAlign:"center"}}><div style={{fontWeight:800, color:"#ef4444"}}>{fmt(v.likes)}</div><div style={{fontSize:10, color:"#aaa"}}>Likes</div></div>
+            <div style={{background:"#0d0d18", borderRadius:10, padding:10, textAlign:"center"}}><div style={{fontWeight:800, color:"#3b82f6"}}>{fmt(v.comments)}</div><div style={{fontSize:10, color:"#aaa"}}>Commentaires</div></div>
+            <div style={{background:"#0d0d18", borderRadius:10, padding:10, textAlign:"center"}}><div style={{fontWeight:800, color:"#22c55e"}}>{fmt(v.views)}</div><div style={{fontSize:10, color:"#aaa"}}>Vues</div></div>
+          </div>
+          <div style={{...styles.card, background:"#0d2b1a", border:"1px solid #22c55e30"}}>
+            <div style={{fontWeight:700, fontSize:13, color:"#22c55e"}}>💰 Revenus créateur générés</div>
+            <div style={{fontSize:20, fontWeight:800, color:"#22c55e", marginTop:4}}>{fmtF(v.revenue)}</div>
+            <div style={{fontSize:11, color:"#aaa", marginTop:2}}>{fmt(v.views)} vues × 100F ÷ 1000</div>
+          </div>
+          <button style={styles.btn("#f97316")} onClick={()=>{setModal("boost");}}>
+            🚀 Booster cette vidéo
+          </button>
+          <button style={styles.btn("#3b82f6", true)} onClick={()=>addNotif(`❤️ Vous aimez "${v.title}"`)}>
+            ❤️ Liker
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const tabs = [
+    {id:"feed", icon:"🏠", label:"Accueil"},
+    {id:"live", icon:"🔴", label:"Live"},
+    {id:"analytics", icon:"📊", label:"Revenus"},
+    {id:"security", icon:"🔐", label:"Sécurité"},
+    {id:"profile", icon:"👤", label:"Profil"},
+  ];
+
+  return (
+    <div style={styles.app}>
+      <style>{`@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}} * {box-sizing:border-box;} ::-webkit-scrollbar{width:4px} ::-webkit-scrollbar-thumb{background:#333;border-radius:4px}`}</style>
+
+      {/* Header */}
+      <div style={styles.header}>
+        <div style={styles.logo}>Connect</div>
+        <div style={{position:"relative"}}>
+          <input
+            value={searchQ}
+            onChange={e=>setSearchQ(e.target.value)}
+            placeholder="Rechercher..."
+            style={{background:"#ffffff15", border:"1px solid #ffffff20", borderRadius:20, padding:"6px 14px", color:"#fff", fontSize:12, width:130}}
+          />
+        </div>
+        <div style={{position:"relative", cursor:"pointer"}} onClick={()=>setNotifications([])}>
+          <div style={{fontSize:20}}>🔔</div>
+          {notifications.length > 0 && <div style={{position:"absolute", top:-4, right:-4, background:"#ef4444", borderRadius:"50%", width:16, height:16, display:"flex", alignItems:"center", justifyContent:"center", fontSize:9, fontWeight:700}}>{notifications.length}</div>}
+        </div>
+      </div>
+
+      {/* Notifications */}
+      {notifications.length > 0 && (
+        <div style={{position:"fixed", top:60, right:8, zIndex:200, display:"flex", flexDirection:"column", gap:6}}>
+          {notifications.slice(0,2).map(n => (
+            <div key={n.id} style={{background:"#1a1a2e", border:"1px solid #f9731640", borderRadius:10, padding:"8px 12px", fontSize:11, maxWidth:220, boxShadow:"0 4px 20px #00000080"}}>
+              {n.msg}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Content */}
+      <div style={{padding:"12px 12px 0", height:"calc(100vh - 118px)", overflowY:"auto"}}>
+        {tab === "feed" && <FeedTab />}
+        {tab === "live" && <LiveTab />}
+        {tab === "analytics" && <AnalyticsTab />}
+        {tab === "security" && <SecurityTab />}
+        {tab === "profile" && <ProfileTab />}
+      </div>
+
+      {/* Bottom Nav */}
+      <div style={styles.nav}>
+        {tabs.map(t => (
+          <button key={t.id} style={styles.navBtn(tab===t.id)} onClick={()=>setTab(t.id)}>
+            <span style={{fontSize:20}}>{t.icon}</span>
+            <span>{t.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Modals */}
+      {modal === "boost" && <BoostModal />}
+      {modal === "video" && <VideoModal />}
+    </div>
+  );
+}
